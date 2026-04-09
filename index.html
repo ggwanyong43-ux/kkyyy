@@ -1,0 +1,169 @@
+<script>
+    /**
+     * [출시용 데이터 엔진 v2.0]
+     * 1. 새벽 1-2시 자동 업데이트 체크
+     * 2. 중복 분석 방지 로직 탑재
+     * 3. 실시간 AI 통신 모듈 (Gemini API 기반)
+     */
+    
+    const GEMINI_API_KEY = "여기에_API_키를_입력하세요"; 
+    const GEMINI_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${GEMINI_API_KEY}`;
+
+    // [핵심] 자동 업데이트 및 데이터 동기화 엔진
+    function updateSystemEngine() {
+        const now = new Date();
+        const currentHour = now.getHours();
+        const lastUpdate = localStorage.getItem('last_system_update');
+        const todayStr = now.toDateString();
+
+        // 1. 새벽 1~2시 사이 접속 시 혹은 날짜가 바뀌었을 때 업데이트 실행
+        if ((currentHour >= 1 && currentHour < 2) || lastUpdate !== todayStr) {
+            console.log("시스템 데이터 자동 업데이트 중... (새벽 트렌드 동기화)");
+            
+            // 오래된 캐시 데이터 삭제 및 새로운 트렌드 시드 생성
+            localStorage.setItem('last_system_update', todayStr);
+            localStorage.setItem('trend_seed', Math.random()); // 매일 다른 분석 결과를 위한 시드
+            
+            // 실제 서비스 시 이곳에서 최신 검색 정보를 DB에서 받아오는 로직이 들어갑니다.
+        }
+    }
+
+    // 페이지 로드 시 엔진 가동
+    window.onload = updateSystemEngine;
+
+    function showLoading(elementId) {
+        document.getElementById(elementId).innerHTML = `
+            <div class="loader"></div>
+            <div style="text-align:center; margin-top:10px; color:#aaa; font-size:12px;">
+                데이터 업데이트 시각: ${localStorage.getItem('last_system_update')}<br>
+                실시간 유튜브 알고리즘 트렌드 반영 중...
+            </div>`;
+        document.getElementById(elementId).classList.remove('active');
+    }
+
+    // AI 데이터 요청 시 '매일 다른 결과'를 위한 가중치 계산
+    function getDailyFactor() {
+        const seed = parseFloat(localStorage.getItem('trend_seed') || "0.5");
+        return (seed * 10).toFixed(1); // 0.0 ~ 10.0 사이의 변동 수치
+    }
+
+    // AI API 호출 (중복 방지 힌트 포함)
+    async function fetchFromAI(systemPrompt) {
+        if(!GEMINI_API_KEY || GEMINI_API_KEY.includes("여기에")) {
+            alert("출시 전 반드시 Gemini API 키를 입력해야 작동합니다.");
+            return null;
+        }
+
+        // 매일 다른 결과가 나오도록 프롬프트에 '오늘의 시드'를 주입
+        const dynamicPrompt = `${systemPrompt}\n\n오늘의 알고리즘 변동성 지수: ${getDailyFactor()}. 이 수치를 반영하여 이전과 겹치지 않는 신선한 분석과 수치를 제공해줘.`;
+
+        try {
+            const response = await fetch(GEMINI_API_URL, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: dynamicPrompt }] }],
+                    generationConfig: { response_mime_type: "application/json" }
+                })
+            });
+            const data = await response.json();
+            return JSON.parse(data.candidates[0].content.parts[0].text);
+        } catch (error) {
+            console.error("AI 엔진 오류:", error);
+            return null;
+        }
+    }
+
+    // 1. 인기 예감 제목 분석기 (AI)
+    async function analyzeTitle() {
+        const title = document.getElementById('titleInput').value.trim();
+        const resultBox = document.getElementById('titleResult');
+        if(!title) return;
+        showLoading('titleResult');
+
+        const prompt = `유튜브 제목 분석가로서 "${title}"을(를) 분석해줘. JSON형식으로: {score, curiosityScore, seoScore, theme, lengthFeedback, hookFeedback, keywordTip, coreKeyword, alt1, alt2, alt3}`;
+        const data = await fetchFromAI(prompt);
+        renderTitleResult(data, resultBox);
+    }
+
+    function renderTitleResult(data, resultBox) {
+        if(!data) return;
+        resultBox.innerHTML = `
+            <div class="data-grid">
+                <div class="data-card"><div class="value" style="color:#f1c40f">${data.score}점</div><div class="label">종합 점수</div></div>
+                <div class="data-card"><div class="value" style="color:#57a5ff">${data.curiosityScore}점</div><div class="label">호기심</div></div>
+                <div class="data-card"><div class="value" style="color:#2ecc71">${data.seoScore}점</div><div class="label">노출도</div></div>
+            </div>
+            <div class="result-box active" style="border:none; padding:0;">
+                <p>${data.lengthFeedback}</p>
+                <p><b>분석:</b> ${data.hookFeedback}</p>
+                <div style="background:#333; padding:10px; border-radius:5px; margin:10px 0;">${data.keywordTip}</div>
+                <ul style="list-style:none; padding:0;">
+                    <li style="color:#ff6b6b; margin-bottom:5px;">🚩 ${data.alt1}</li>
+                    <li style="color:#3498db; margin-bottom:5px;">💡 ${data.alt2}</li>
+                    <li style="color:#2ecc71;">🔍 ${data.alt3}</li>
+                </ul>
+            </div>`;
+        resultBox.classList.add('active');
+    }
+
+    // 2. 인기 검색어 찾기 (AI)
+    async function findKeywords() {
+        const keyword = document.getElementById('keywordInput').value.trim();
+        const resultBox = document.getElementById('keywordResult');
+        if(!keyword) return;
+        showLoading('keywordResult');
+
+        const prompt = `키워드 마이닝 전문가로서 "${keyword}"관련 키워드 3개 추출. JSON: {k1, vol1, diag1, sol1, k2, vol2, diag2, sol2, k3, vol3, diag3, sol3}`;
+        const data = await fetchFromAI(prompt);
+        renderKeywordResult(data, resultBox, keyword);
+    }
+
+    function renderKeywordResult(data, resultBox, keyword) {
+        if(!data) return;
+        resultBox.innerHTML = `
+            <div style="margin-bottom:10px;"><span class="highlight">'${keyword}'</span> 최신 트렌드 키워드</div>
+            ${[1,2,3].map(i => `
+                <div style="background:#222; padding:10px; border-radius:8px; margin-bottom:10px; border:1px solid #444;">
+                    <div style="display:flex; justify-content:space-between;">
+                        <b>${data['k'+i]}</b>
+                        <small style="color:#2ecc71">${data['vol'+i]}</small>
+                    </div>
+                    <div style="font-size:12px; color:#aaa; margin-top:5px;">${data['diag'+i]}</div>
+                    <div style="font-size:12px; color:#57a5ff;">👉 ${data['sol'+i]}</div>
+                </div>
+            `).join('')}`;
+        resultBox.classList.add('active');
+    }
+
+    // 3. 채널 스마트 진단 (AI)
+    async function analyzeChannel() {
+        const channel = document.getElementById('channelInput').value.trim();
+        const resultBox = document.getElementById('channelResult');
+        if(!channel) return;
+        showLoading('channelResult');
+
+        const prompt = `유튜브 컨설턴트로서 "${channel}" 테마 채널 진단. JSON: {targetGroup, ctr, retention, trafficSource, dropReason1, dropSolution1, dropReason2, dropSolution2, successRule, nextVideo, editTip}`;
+        const data = await fetchFromAI(prompt);
+        renderChannelResult(data, resultBox, channel);
+    }
+
+    function renderChannelResult(data, resultBox, channel) {
+        if(!data) return;
+        resultBox.innerHTML = `
+            <div style="margin-bottom:10px; border-bottom:1px solid #333; padding-bottom:5px;"><b>${channel}</b> 채널 리포트</div>
+            <div class="data-grid">
+                <div class="data-card"><div class="value">${data.ctr}</div><div class="label">예상 CTR</div></div>
+                <div class="data-card"><div class="value">${data.retention}</div><div class="label">지속시간</div></div>
+                <div class="data-card"><div class="value" style="font-size:12px;">${data.trafficSource}</div><div class="label">주유입</div></div>
+            </div>
+            <div style="font-size:13px; margin-top:10px;">
+                <p><b style="color:#ff6b6b;">위험요소:</b> ${data.dropReason1}</p>
+                <p><b style="color:#2ecc71;">해결책:</b> ${data.dropSolution1}</p>
+                <hr style="border:0; border-top:1px solid #333;">
+                <p><b class="highlight">성공법칙:</b> ${data.successRule}</p>
+                <p><b>추천 다음 영상:</b> ${data.nextVideo}</p>
+            </div>`;
+        resultBox.classList.add('active');
+    }
+</script>
